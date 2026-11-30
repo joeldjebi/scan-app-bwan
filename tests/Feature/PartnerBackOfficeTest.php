@@ -43,7 +43,7 @@ class PartnerBackOfficeTest extends TestCase
         $this->assertTrue(AuditLog::where('action', 'partner.access_granted')->exists());
     }
 
-    public function test_generated_key_is_shown_once_and_stored_hashed(): void
+    public function test_generated_key_is_shown_after_creation_and_stored_hashed(): void
     {
         $partner = Partner::factory()->create();
 
@@ -77,7 +77,7 @@ class PartnerBackOfficeTest extends TestCase
         $partner = Partner::factory()->create();
         [$key, $plain] = $partner->issueApiKey('Prod', PartnerAbility::cases());
 
-        $this->actingAs($this->admin)->delete(route('partners.keys.revoke', [$partner, $key]))->assertRedirect();
+        $this->actingAs($this->admin)->post(route('partners.keys.revoke', [$partner, $key]))->assertRedirect();
 
         $this->withToken($plain)->getJson('/api/partner/v1/events')->assertUnauthorized();
     }
@@ -180,5 +180,58 @@ class PartnerBackOfficeTest extends TestCase
 
         $this->actingAs(User::factory()->create())->delete(route('partners.destroy', $partner))->assertForbidden();
         $this->assertNotSoftDeleted($partner);
+    }
+
+    public function test_admin_reveals_a_key_again_and_the_reveal_is_audited(): void
+    {
+        $partner = Partner::factory()->create();
+        [$key, $plain] = $partner->issueApiKey('Production', PartnerAbility::cases());
+
+        $this->assertNotSame($plain, $key->getRawOriginal('key_encrypted'));
+
+        $this->actingAs($this->admin)->post(route('partners.keys.reveal', [$partner, $key]))->assertRedirect();
+        $this->get(route('partners.show', $partner))->assertOk()->assertSee($plain);
+
+        $this->assertTrue(AuditLog::where('action', 'partner_api_key.revealed')->exists());
+    }
+
+    public function test_key_created_before_encryption_cannot_be_revealed(): void
+    {
+        $partner = Partner::factory()->create();
+        [$key] = $partner->issueApiKey('Ancienne', PartnerAbility::cases());
+        $key->forceFill(['key_encrypted' => null])->save();
+
+        $this->actingAs($this->admin)->post(route('partners.keys.reveal', [$partner, $key]))->assertSessionHas('error');
+        $this->get(route('partners.show', $partner))->assertOk()->assertSee('Non affichable');
+    }
+
+    public function test_admin_deletes_a_key_permanently(): void
+    {
+        $partner = Partner::factory()->create();
+        [$key, $plain] = $partner->issueApiKey('Production', PartnerAbility::cases());
+
+        $this->actingAs($this->admin)->delete(route('partners.keys.destroy', [$partner, $key]))->assertRedirect();
+
+        $this->assertModelMissing($key);
+        $this->assertTrue(AuditLog::where('action', 'partner_api_key.deleted')->exists());
+        $this->withToken($plain)->getJson('/api/partner/v1/events')->assertUnauthorized();
+    }
+
+    public function test_key_of_another_partner_cannot_be_revealed_or_deleted(): void
+    {
+        $partner = Partner::factory()->create();
+        [$foreignKey] = Partner::factory()->create()->issueApiKey('Autre', PartnerAbility::cases());
+
+        $this->actingAs($this->admin)->post(route('partners.keys.reveal', [$partner, $foreignKey]))->assertNotFound();
+        $this->delete(route('partners.keys.destroy', [$partner, $foreignKey]))->assertNotFound();
+        $this->assertModelExists($foreignKey);
+    }
+
+    public function test_non_admin_cannot_reveal_a_key(): void
+    {
+        $partner = Partner::factory()->create();
+        [$key] = $partner->issueApiKey('Production', PartnerAbility::cases());
+
+        $this->actingAs(User::factory()->create())->post(route('partners.keys.reveal', [$partner, $key]))->assertForbidden();
     }
 }

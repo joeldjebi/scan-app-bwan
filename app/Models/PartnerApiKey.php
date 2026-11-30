@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Symfony\Component\HttpFoundation\IpUtils;
 
-#[Fillable(['name', 'prefix', 'key_hash', 'abilities', 'allowed_ips', 'expires_at', 'revoked_at', 'last_used_at', 'last_used_ip'])]
-#[Hidden(['key_hash'])]
+#[Fillable(['name', 'prefix', 'key_hash', 'key_encrypted', 'abilities', 'allowed_ips', 'expires_at', 'revoked_at', 'last_used_at', 'last_used_ip'])]
+#[Hidden(['key_hash', 'key_encrypted'])]
 class PartnerApiKey extends Model
 {
     use Auditable;
@@ -21,11 +21,12 @@ class PartnerApiKey extends Model
     /**
      * @var list<string>
      */
-    protected array $auditExclude = ['key_hash', 'last_used_at', 'last_used_ip'];
+    protected array $auditExclude = ['key_hash', 'key_encrypted', 'last_used_at', 'last_used_ip'];
 
     protected function casts(): array
     {
         return [
+            'key_encrypted' => 'encrypted',
             'abilities' => 'array',
             'allowed_ips' => 'array',
             'expires_at' => 'datetime',
@@ -79,6 +80,14 @@ class PartnerApiKey extends Model
     public function acceptsIp(?string $ip): bool
     {
         return empty($this->allowed_ips) || ($ip !== null && IpUtils::checkIp($ip, $this->allowed_ips));
+    }
+
+    /**
+     * Seules les clés créées depuis l'ajout de la copie chiffrée peuvent être affichées de nouveau.
+     */
+    public function isRevealable(): bool
+    {
+        return $this->key_encrypted !== null;
     }
 
     public function revoke(): void

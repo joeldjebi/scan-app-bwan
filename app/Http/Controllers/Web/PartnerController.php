@@ -89,7 +89,7 @@ class PartnerController extends Controller
     }
 
     /**
-     * Génère une clé API : elle n'est affichée qu'une seule fois.
+     * Génère une clé API et l'affiche une première fois.
      */
     public function storeKey(Request $request, Partner $partner): RedirectResponse
     {
@@ -125,6 +125,30 @@ class PartnerController extends Controller
         $apiKey->revoke();
 
         return back()->with('success', "Clé « {$apiKey->name} » révoquée : elle est refusée immédiatement.");
+    }
+
+    /**
+     * Affiche de nouveau une clé (déchiffrée à la demande). Chaque affichage est journalisé.
+     */
+    public function revealKey(Partner $partner, PartnerApiKey $apiKey): RedirectResponse
+    {
+        if (! $apiKey->isRevealable()) {
+            return back()->with('error', "La clé « {$apiKey->name} » a été créée avant l'enregistrement chiffré des clés : elle ne peut pas être affichée. Générez-en une nouvelle si besoin.");
+        }
+
+        app(AuditLogger::class)->record('partner_api_key.revealed', "Clé API « {$apiKey->name} » affichée pour « {$partner->name} »", $apiKey);
+
+        return back()->with('revealed_key', ['name' => $apiKey->name, 'key' => $apiKey->key_encrypted]);
+    }
+
+    /**
+     * Supprime définitivement une clé : elle est refusée aussitôt et disparaît de la liste.
+     */
+    public function destroyKey(Partner $partner, PartnerApiKey $apiKey): RedirectResponse
+    {
+        $apiKey->delete();
+
+        return back()->with('success', "Clé « {$apiKey->name} » supprimée définitivement.");
     }
 
     /**

@@ -24,14 +24,21 @@
         </div>
     </div>
 
-    @if (session('plain_key'))
+    @php($shownKey = session('plain_key') ?? session('revealed_key.key'))
+    @if ($shownKey)
         <div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4" x-data="{ copied: false }">
-            <p class="text-sm font-semibold text-amber-900">Nouvelle clé API : copiez-la maintenant, elle ne sera plus jamais affichée.</p>
+            <p class="text-sm font-semibold text-amber-900">
+                @if (session('plain_key'))
+                    Nouvelle clé API : copiez-la et transmettez-la au partenaire.
+                @else
+                    Clé API « {{ session('revealed_key.name') }} » : cet affichage est enregistré dans le journal.
+                @endif
+            </p>
             <div class="mt-2 flex flex-wrap items-center gap-2">
-                <code class="break-all rounded-lg bg-white px-3 py-2 font-mono text-sm text-slate-900 ring-1 ring-amber-200">{{ session('plain_key') }}</code>
-                <button type="button" @click="navigator.clipboard.writeText(@js(session('plain_key'))); copied = true" class="rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700" x-text="copied ? 'Copiée' : 'Copier'">Copier</button>
+                <code class="break-all rounded-lg bg-white px-3 py-2 font-mono text-sm text-slate-900 ring-1 ring-amber-200">{{ $shownKey }}</code>
+                <button type="button" @click="navigator.clipboard.writeText(@js($shownKey)); copied = true" class="rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700" x-text="copied ? 'Copiée' : 'Copier'">Copier</button>
             </div>
-            <p class="mt-2 text-xs text-amber-800">Transmettez-la au partenaire par un canal sûr. À utiliser dans l'en-tête <code>Authorization: Bearer &lt;clé&gt;</code>.</p>
+            <p class="mt-2 text-xs text-amber-800">Transmettez-la par un canal sûr. À utiliser dans l'en-tête <code>Authorization: Bearer &lt;clé&gt;</code>. Elle reste affichable depuis cette page avec le bouton « Afficher ».</p>
         </div>
     @endif
     @if (session('webhook_secret'))
@@ -46,7 +53,7 @@
         <section class="rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
             <div class="border-b border-slate-200 px-5 py-3">
                 <h2 class="font-semibold">Clés API</h2>
-                <p class="text-xs text-slate-500">Une clé par application ou environnement du partenaire. Pour changer de clé sans coupure : créez la nouvelle, puis révoquez l'ancienne.</p>
+                <p class="text-xs text-slate-500">Une clé par application ou environnement du partenaire. Pour changer de clé sans coupure : créez la nouvelle, puis révoquez ou supprimez l'ancienne.</p>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">
@@ -86,13 +93,27 @@
                                         @if ($key->expires_at)<span class="block text-xs text-slate-500">jusqu'au {{ $key->expires_at->translatedFormat('d M Y') }}</span>@endif
                                     @endif
                                 </td>
-                                <td class="px-5 py-2 text-right">
-                                    @if ($key->isUsable())
-                                        <form method="POST" action="{{ route('partners.keys.revoke', [$partner, $key]) }}" onsubmit="return confirm('Révoquer la clé « {{ $key->name }} » ? Les appels qui l\'utilisent seront refusés immédiatement.')">
+                                <td class="whitespace-nowrap px-5 py-2 text-right text-xs">
+                                    <div class="flex items-center justify-end gap-3">
+                                        @if ($key->isRevealable())
+                                            <form method="POST" action="{{ route('partners.keys.reveal', [$partner, $key]) }}">
+                                                @csrf
+                                                <button class="text-indigo-600 hover:underline">Afficher</button>
+                                            </form>
+                                        @else
+                                            <span class="cursor-help text-slate-400" title="Clé créée avant l'enregistrement chiffré : elle ne peut pas être affichée. Générez-en une nouvelle si besoin.">Non affichable</span>
+                                        @endif
+                                        @if ($key->isUsable())
+                                            <form method="POST" action="{{ route('partners.keys.revoke', [$partner, $key]) }}" onsubmit="return confirm(@js("Révoquer la clé « {$key->name} » ? Les appels qui l'utilisent seront refusés immédiatement. Elle restera visible dans la liste."))">
+                                                @csrf
+                                                <button class="text-amber-700 hover:underline">Révoquer</button>
+                                            </form>
+                                        @endif
+                                        <form method="POST" action="{{ route('partners.keys.destroy', [$partner, $key]) }}" onsubmit="return confirm(@js("Supprimer définitivement la clé « {$key->name} » ? Elle sera refusée immédiatement et retirée de la liste. Cette action est irréversible."))">
                                             @csrf @method('DELETE')
-                                            <button class="text-xs text-red-600 hover:underline">Révoquer</button>
+                                            <button class="text-red-600 hover:underline">Supprimer</button>
                                         </form>
-                                    @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty

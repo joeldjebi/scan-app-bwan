@@ -74,7 +74,8 @@ class Partner extends Model implements ScanActor
     }
 
     /**
-     * Crée une clé API. La clé en clair n'est renvoyée qu'ici : seul son hachage est conservé.
+     * Crée une clé API. L'authentification utilise son hachage ; une copie chiffrée (APP_KEY)
+     * permet à l'admin de l'afficher de nouveau.
      *
      * @param  list<PartnerAbility>  $abilities
      * @param  list<string>  $allowedIps
@@ -88,6 +89,7 @@ class Partner extends Model implements ScanActor
             'name' => $name,
             'prefix' => substr($plain, 0, 12),
             'key_hash' => PartnerApiKey::hash($plain),
+            'key_encrypted' => $plain,
             'abilities' => array_map(fn (PartnerAbility $ability) => $ability->value, $abilities),
             'allowed_ips' => $allowedIps ?: null,
             'expires_at' => $expiresAt,

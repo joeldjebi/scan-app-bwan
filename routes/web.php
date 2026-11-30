@@ -62,7 +62,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::prefix('partners/{partner}')->name('partners.')->group(function () {
             Route::get('scans', [PartnerScanController::class, 'index'])->name('scans');
             Route::post('keys', [PartnerController::class, 'storeKey'])->name('keys.store');
-            Route::delete('keys/{apiKey}', [PartnerController::class, 'revokeKey'])->scopeBindings()->name('keys.revoke');
+            Route::scopeBindings()->group(function () {
+                Route::post('keys/{apiKey}/revoke', [PartnerController::class, 'revokeKey'])->name('keys.revoke');
+                Route::post('keys/{apiKey}/reveal', [PartnerController::class, 'revealKey'])->name('keys.reveal');
+                Route::delete('keys/{apiKey}', [PartnerController::class, 'destroyKey'])->name('keys.destroy');
+            });
             Route::post('webhook/secret', [PartnerController::class, 'rotateWebhookSecret'])->name('webhook.secret');
             Route::post('webhook/test', [PartnerController::class, 'testWebhook'])->name('webhook.test');
         });
